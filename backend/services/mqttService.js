@@ -1,0 +1,75 @@
+const mqtt = require('mqtt');
+
+let client = null;
+
+const connectMQTT = () => {
+    const brokerUrl = process.env.MQTT_BROKER_URL || 'mqtt://localhost:1883';
+
+    const options = {};
+    if (process.env.MQTT_USERNAME) {
+        options.username = process.env.MQTT_USERNAME;
+        options.password = process.env.MQTT_PASSWORD;
+    }
+
+    try {
+        client = mqtt.connect(brokerUrl, options);
+
+        client.on('connect', () => {
+            console.log('✅ MQTT Connected to broker');
+
+            // Subscribe to device status and heartbeat topics
+            client.subscribe('exam/+/status', (err) => {
+                if (!err) console.log('📡 Subscribed to exam/+/status');
+            });
+            client.subscribe('device/+/heartbeat', (err) => {
+                if (!err) console.log('📡 Subscribed to device/+/heartbeat');
+            });
+        });
+
+        client.on('error', (err) => {
+            console.error('❌ MQTT Connection Error:', err.message);
+        });
+
+        client.on('offline', () => {
+            console.warn('⚠️  MQTT Client offline');
+        });
+    } catch (error) {
+        console.error('❌ MQTT initialization failed:', error.message);
+    }
+
+    return client;
+};
+
+// Publish command to a specific hall
+const publishCommand = (hallId, command) => {
+    if (!client || !client.connected) {
+        console.warn('⚠️  MQTT client not connected, command not sent');
+        return false;
+    }
+
+    const topic = `exam/${hallId}/command`;
+    const payload = JSON.stringify(command);
+
+    client.publish(topic, payload, { qos: 1 }, (err) => {
+        if (err) {
+            console.error(`❌ Failed to publish to ${topic}:`, err);
+        } else {
+            console.log(`📤 Published to ${topic}:`, payload);
+        }
+    });
+
+    return true;
+};
+
+// Broadcast command to all halls
+const broadcastCommand = (hallIds, command) => {
+    let results = [];
+    for (const hallId of hallIds) {
+        results.push({ hallId, sent: publishCommand(hallId, command) });
+    }
+    return results;
+};
+
+const getClient = () => client;
+
+module.exports = { connectMQTT, publishCommand, broadcastCommand, getClient };
