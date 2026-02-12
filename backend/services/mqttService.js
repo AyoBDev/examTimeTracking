@@ -3,9 +3,18 @@ const mqtt = require('mqtt');
 let client = null;
 
 const connectMQTT = () => {
-    const brokerUrl = process.env.MQTT_BROKER_URL || 'mqtt://localhost:1883';
+    const brokerUrl = process.env.MQTT_BROKER_URL;
 
-    const options = {};
+    // Skip MQTT if no broker URL is configured
+    if (!brokerUrl) {
+        console.log('ℹ️  MQTT_BROKER_URL not set — MQTT disabled (IoT commands will be logged only)');
+        return null;
+    }
+
+    const options = {
+        reconnectPeriod: 5000,  // Retry every 5 seconds instead of every 1 second
+        connectTimeout: 10000,
+    };
     if (process.env.MQTT_USERNAME) {
         options.username = process.env.MQTT_USERNAME;
         options.password = process.env.MQTT_PASSWORD;
@@ -28,6 +37,12 @@ const connectMQTT = () => {
 
         client.on('error', (err) => {
             console.error('❌ MQTT Connection Error:', err.message);
+            // Stop reconnecting after persistent failures
+            if (client) {
+                client.end(true);
+                client = null;
+                console.log('⚠️  MQTT disabled due to connection errors. Set a valid MQTT_BROKER_URL to enable.');
+            }
         });
 
         client.on('offline', () => {
